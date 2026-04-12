@@ -6,15 +6,16 @@ pub fn main() !void {
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
-    // Test with HTTP/2 cleartext (h2c) - using upgrade mechanism
+    // Test with HTTP/2 cleartext (h2c) - HTTP/2 without TLS
+    // This is for testing the HTTP/2 protocol without encryption
     const host = "localhost";
     const port = 8080;
 
-    std.debug.print("Testing HTTP/2 client with {s}:{d}\n", .{ host, port });
-    std.debug.print("Note: This requires an HTTP/2 server running on the specified port\n");
-    std.debug.print("You can test with: python -m http.server --bind 127.0.0.1 8080\n");
+    std.debug.print("Testing HTTP/2 client (cleartext) with {s}:{d}\n", .{ host, port });
+    std.debug.print("Note: This tests HTTP/2 protocol without TLS encryption\n");
+    std.debug.print("For production use, enable TLS with Client.initTls()\n");
 
-    // Create client
+    // Create client (cleartext)
     var client = zhttp.Client.init(allocator, host, port);
     defer client.deinit();
 

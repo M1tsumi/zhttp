@@ -4,6 +4,12 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    // Add OpenSSL-zig as dependency for TLS support
+    const openssl = b.dependency("openssl", .{
+        .url = "https://github.com/kassane/openssl-zig/archive/refs/tags/v0.0.1.tar.gz",
+    });
+    b.modules.openssl = openssl.module("openssl");
+
     // Create the library module
     const lib = b.addStaticLibrary(.{
         .name = "zhttp",

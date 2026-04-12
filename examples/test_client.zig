@@ -6,17 +6,23 @@ pub fn main() !void {
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
-    // Test with HTTP/2 cleartext (h2c) - HTTP/2 without TLS
-    // This is for testing the HTTP/2 protocol without encryption
-    const host = "localhost";
-    const port = 8080;
+    // Test with real HTTPS server supporting HTTP/2
+    const host = "http2.golang.org";
+    const port = 443;
 
-    std.debug.print("Testing HTTP/2 client (cleartext) with {s}:{d}\n", .{ host, port });
-    std.debug.print("Note: This tests HTTP/2 protocol without TLS encryption\n");
-    std.debug.print("For production use, enable TLS with Client.initTls()\n");
+    std.debug.print("Testing HTTP/2 client (HTTPS) with {s}:{d}\n", .{ host, port });
+    std.debug.print("Note: This uses OpenSSL for TLS encryption\n");
 
-    // Create client (cleartext)
-    var client = zhttp.Client.init(allocator, host, port);
+    // Create TLS config
+    const tls_config = zhttp.TlsConfig{
+        .server_name = host,
+        .verify = true,
+        .min_version = .tls_1_2,
+        .max_version = .tls_1_3,
+    };
+
+    // Create client with TLS
+    var client = zhttp.Client.initTls(allocator, host, port, tls_config);
     defer client.deinit();
 
     // Connect
@@ -28,7 +34,7 @@ pub fn main() !void {
     const headers = &[_]zhttp.Header{
         .{ .name = ":method", .value = "GET" },
         .{ .name = ":path", .value = "/" },
-        .{ .name = ":scheme", .value = "http" },
+        .{ .name = ":scheme", .value = "https" },
         .{ .name = ":authority", .value = host },
     };
 

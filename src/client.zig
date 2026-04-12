@@ -9,6 +9,9 @@ const Frame = @import("frame.zig").Frame;
 const FrameSerializer = @import("frame.zig").FrameSerializer;
 const HpackEncoder = @import("hpack.zig").Encoder;
 const Header = @import("hpack.zig").Header;
+const TlsConfig = @import("root.zig").TlsConfig;
+const TlsConnection = @import("root.zig").TlsConnection;
+const connectTls = @import("root.zig").connectTls;
 
 pub const Client = struct {
     allocator: std.mem.Allocator,
@@ -16,6 +19,8 @@ pub const Client = struct {
     host: []const u8,
     port: u16,
     stream: ?std.net.Stream,
+    tls_connection: ?TlsConnection,
+    use_tls: bool,
 
     pub fn init(allocator: std.mem.Allocator, host: []const u8, port: u16) Client {
         return Client{
@@ -24,10 +29,27 @@ pub const Client = struct {
             .host = host,
             .port = port,
             .stream = null,
+            .tls_connection = null,
+            .use_tls = false,
+        };
+    }
+
+    pub fn initTls(allocator: std.mem.Allocator, host: []const u8, port: u16, config: TlsConfig) Client {
+        return Client{
+            .allocator = allocator,
+            .connection = Connection.init(allocator, false),
+            .host = host,
+            .port = port,
+            .stream = null,
+            .tls_connection = null,
+            .use_tls = true,
         };
     }
 
     pub fn deinit(self: *Client) void {
+        if (self.tls_connection) |*tls| {
+            tls.deinit();
+        }
         if (self.stream) |s| {
             s.close();
         }
@@ -36,33 +58,58 @@ pub const Client = struct {
 
     pub fn connect(self: *Client) Error!void {
         const address = try std.net.Address.parseIp4(self.host, self.port);
-        const tcp_stream = try std.net.tcpConnectToAddress(address);
-        self.stream = tcp_stream;
         
-        // Send preface
-        const preface = try self.connection.sendPreface();
-        defer self.allocator.free(preface);
-        
-        try tcp_stream.writeAll(preface);
-        
-        // Send initial settings
-        const settings = try self.connection.sendSettings();
-        defer self.allocator.free(settings);
-        
-        try tcp_stream.writeAll(settings);
+        if (self.use_tls) {
+            const tls_config = TlsConfig{
+                .server_name = self.host,
+                .verify = true,
+                .min_version = .tls_1_2,
+                .max_version = .tls_1_3,
+            };
+            
+            self.tls_connection = try connectTls(self.allocator, address, tls_config);
+            const tls_conn = &self.tls_connection.?;
+            
+            // Send preface
+            const preface = try self.connection.sendPreface();
+            defer self.allocator.free(preface);
+            
+            try tls_conn.writeAll(preface);
+            
+            // Send initial settings
+            const settings = try self.connection.sendSettings();
+            defer self.allocator.free(settings);
+            
+            try tls_conn.writeAll(settings);
+        } else {
+            const tcp_stream = try std.net.tcpConnectToAddress(address);
+            self.stream = tcp_stream;
+            
+            // Send preface
+            const preface = try self.connection.sendPreface();
+            defer self.allocator.free(preface);
+            
+            try tcp_stream.writeAll(preface);
+            
+            // Send initial settings
+            const settings = try self.connection.sendSettings();
+            defer self.allocator.free(settings);
+            
+            try tcp_stream.writeAll(settings);
+        }
     }
 
     pub fn request(self: *Client, method: []const u8, path: []const u8, headers: []const Header, body: ?[]const u8) Error!Request {
-        const tcp_stream = self.stream orelse return Error.ConnectionError;
         const stream = try self.connection.createStream();
         
         // Build headers
         var header_list = std.ArrayList(Header).init(self.allocator);
         defer header_list.deinit();
         
+        const scheme = if (self.use_tls) "https" else "http";
         try header_list.append(Header{ .name = ":method", .value = method });
         try header_list.append(Header{ .name = ":path", .value = path });
-        try header_list.append(Header{ .name = ":scheme", .value = "https" });
+        try header_list.append(Header{ .name = ":scheme", .value = scheme });
         try header_list.append(Header{ .name = ":authority", .value = self.host });
         
         for (headers) |h| {
@@ -93,7 +140,13 @@ pub const Client = struct {
         const serialized = try FrameSerializer.serialize(headers_frame, stream.id, 0x05, self.allocator);
         defer self.allocator.free(serialized);
         
-        try tcp_stream.writeAll(serialized);
+        if (self.use_tls) {
+            const tls_conn = &self.tls_connection.?;
+            try tls_conn.writeAll(serialized);
+        } else {
+            const tcp_stream = self.stream orelse return Error.ConnectionError;
+            try tcp_stream.writeAll(serialized);
+        }
         
         if (body) |b| {
             const data_frame = Frame{
@@ -106,7 +159,13 @@ pub const Client = struct {
             const data_serialized = try FrameSerializer.serialize(data_frame, stream.id, 0x01, self.allocator);
             defer self.allocator.free(data_serialized);
             
-            try tcp_stream.writeAll(data_serialized);
+            if (self.use_tls) {
+                const tls_conn = &self.tls_connection.?;
+                try tls_conn.writeAll(data_serialized);
+            } else {
+                const tcp_stream = self.stream orelse return Error.ConnectionError;
+                try tcp_stream.writeAll(data_serialized);
+            }
         }
         
         return Request{
@@ -121,8 +180,6 @@ pub const Request = struct {
     stream: *Stream,
 
     pub fn wait(self: *Request) Error!Response {
-        const tcp_stream = self.client.stream orelse return Error.ConnectionError;
-        
         var frame_parser = FrameParser.init(self.client.allocator);
         defer frame_parser.deinit();
         
@@ -139,7 +196,13 @@ pub const Request = struct {
         defer response_body.deinit();
         
         var header_buffer: [1024]u8 = undefined;
-        const bytes_read = try tcp_stream.read(&header_buffer);
+        const bytes_read = if (self.client.use_tls) {
+            const tls_conn = &self.client.tls_connection.?;
+            try tls_conn.read(&header_buffer)
+        } else {
+            const tcp_stream = self.client.stream orelse return Error.ConnectionError;
+            try tcp_stream.read(&header_buffer)
+        };
         
         frame_parser.feed(header_buffer[0..bytes_read]);
         

@@ -58,8 +58,9 @@ pub const Pool = struct {
 
     fn isUsable(self: *Pool, conn: *Connection) Error!bool {
         _ = self;
-        _ = conn;
-        // TODO: Check if connection is still valid and not closed
+        // Check if connection is still valid and not closed
+        if (conn.state == .closed) return false;
+        if (conn.state == .closing) return false;
         return true;
     }
 };

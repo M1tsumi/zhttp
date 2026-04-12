@@ -63,7 +63,78 @@ pub const ClientConnection = struct {
         _ = try self.stream.readAll(&preface_buf);
         try self.connection.receivePreface(&preface_buf);
         
-        // TODO: Handle settings exchange and request processing
+        // Handle settings exchange
+        var frame_parser = @import("frame.zig").FrameParser.init(self.server.allocator);
+        defer frame_parser.deinit();
+        
+        var buffer: [1024]u8 = undefined;
+        const bytes_read = try self.stream.read(&buffer);
+        
+        frame_parser.feed(buffer[0..bytes_read]);
+        
+        while (try frame_parser.tryParse(self.server.allocator)) |frame| {
+            if (frame == .SETTINGS) {
+                try self.connection.receiveSettings(frame, 0x01);
+            }
+        }
+        
+        // Send server settings
+        const settings = try self.connection.sendSettings();
+        defer self.server.allocator.free(settings);
+        try self.stream.writeAll(settings);
+        
+        // Process requests
+        while (try frame_parser.tryParse(self.server.allocator)) |frame| {
+            if (frame == .HEADERS) {
+                const payload = frame.HEADERS;
+                const decoder = @import("hpack.zig").Decoder.init(self.server.allocator, 4096);
+                defer decoder.deinit();
+                
+                const headers = try decoder.decode(payload.header_block_fragment);
+                defer {
+                    for (headers.items) |h| {
+                        self.server.allocator.free(h.name);
+                        self.server.allocator.free(h.value);
+                    }
+                    headers.deinit();
+                }
+                
+                var method: []const u8 = "";
+                var path: []const u8 = "";
+                for (headers.items) |h| {
+                    if (std.mem.eql(u8, h.name, ":method")) method = h.value;
+                    if (std.mem.eql(u8, h.name, ":path")) path = h.value;
+                }
+                
+                var request = Request{
+                    .method = method,
+                    .path = path,
+                    .headers = headers.items,
+                    .body = &[_]u8{},
+                };
+                
+                const response = try self.server.handler(&request);
+                
+                // Send response
+                const response_headers = try self.connection.hpack_encoder.encode(&[_]@import("hpack.zig").Header{
+                    .{ .name = ":status", .value = try std.fmt.allocPrint(self.server.allocator, "{d}", .{response.status_code}) },
+                }]);
+                defer self.server.allocator.free(response_headers.items);
+                
+                const response_frame = @import("frame.zig").Frame{
+                    .HEADERS = .{
+                        .pad_len = null,
+                        .priority = null,
+                        .header_block_fragment = response_headers.items,
+                    },
+                };
+                
+                const serialized = try @import("frame.zig").FrameSerializer.serialize(response_frame, 1, 0x04, self.server.allocator);
+                defer self.server.allocator.free(serialized);
+                
+                try self.stream.writeAll(serialized);
+            }
+        }
     }
 };
 

@@ -16,11 +16,11 @@ zhttp is a pure-Zig library that implements HTTP/2 (RFC 7540) and HPACK (RFC 754
 - Stream state machine with flow control
 - Connection management and multiplexing
 - HTTP/2 client and server implementations
-- TLS integration
+- TLS integration via OpenSSL
 - HTTP/1.1 upgrade path
 - Connection pooling
 - Zero-copy design where possible
-- No external dependencies (Zig stdlib only)
+- OpenSSL for production-ready TLS
 
 ## Building
 

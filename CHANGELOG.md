@@ -95,4 +95,5 @@ All notable changes to this project will be documented in this file.
 - `build.zig` - Zig build configuration
 
 ### Dependencies
-- Zig standard library only (no external dependencies)
+- Zig standard library
+- OpenSSL for TLS support (via OpenSSL-zig binding)

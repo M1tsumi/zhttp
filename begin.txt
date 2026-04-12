@@ -1,0 +1,53 @@
+Project: zhttp – Native Async HTTP/2 Library for Zig
+Goal
+Build a high-performance, zero-copy-first, pure-Zig (or minimal-deps) HTTP/2 client + server library called zhttp. It should become one of the go-to networking primitives in the Zig ecosystem, emphasizing speed, correctness, and Zig-idiomatic design (comptime where it helps, excellent error handling, low/no runtime allocations for hot paths).
+Core Differentiators (must aim for these)
+
+Strong focus on zero-copy for request/response bodies and headers where possible.
+Excellent async support using Zig’s current async I/O model (std.io or the latest async primitives in 0.15+/master).
+Clean, simple API that feels natural in Zig (not overly object-oriented).
+Full or strong subset of HTTP/2 (RFC 7540) + HPACK (RFC 7541).
+Support for connection preface, frame parsing/serialization, stream multiplexing, flow control, SETTINGS, GOAWAY, etc.
+Bonus long-term: graceful upgrade from HTTP/1.1, WebSocket upgrade path, connection pooling (client), and optional TLS integration.
+
+Phase 1 – Research (do this first, thoroughly)
+
+Official Specs (mandatory reading)
+RFC 7540 – Hypertext Transfer Protocol Version 2 (HTTP/2)
+RFC 7541 – HPACK: Header Compression for HTTP/2
+RFC 9113 (if it updates anything relevant)
+Study especially: connection preface, frame format, stream states, HPACK static/dynamic tables, Huffman coding, flow control windows, error handling.
+
+Existing Zig Implementations (study their code deeply)
+httpx.zig – current most complete HTTP/2 client+server
+http2.zig – zero-allocation server focus
+http.zig by karlseguin (for comparison on HTTP/1.1 style and performance)
+barely-http2 (for a minimal parser example)
+Analyze: how they handle framing, HPACK, async, allocations, and what pain points or missing features they have.
+
+Zig Language & Stdlib
+Current state of Zig async I/O (0.15+ and master branch)
+Best practices for zero-copy I/O (std.io, buffers, ArrayList, etc.)
+Comptime techniques that can help with frame types or settings
+Error handling philosophy in Zig networking code
+
+
+Methods & Optimizations to Prioritize
+
+Zero-copy / Minimal-copy: Use views/slices into received buffers whenever safe. Avoid unnecessary data copies on hot paths (large bodies, headers).
+Performance: Lock-free where possible, minimal runtime allocations (comptime where feasible), good cache locality.
+Correctness first: Strict spec compliance on framing, HPACK, and state machines. Add fuzzing/tests for malformed frames early.
+Async ergonomics: Make the library work well with Zig’s current async model without forcing the user into complex manual state machines if possible.
+Modularity: Separate low-level frame parser/serializer from high-level server/client APIs.
+TLS: Plan for optional TLS (std.crypto or pure-Zig TLS if available). Support ALPN for HTTP/2 negotiation.
+Testing strategy: Unit tests for frames & HPACK, integration with curl --http2, h2load, browser testing, interop with httpx.zig.
+
+Development Approach (for AI sessions)
+
+Always explain in plain English + reference specific RFC sections before writing code.
+Build incrementally: Start with frame parser/serializer → HPACK → connection handling → streams → full server/client.
+After each major piece, suggest tests and benchmarks.
+Keep the public API clean and well-documented with examples.
+Flag any trade-offs (e.g., zero-copy vs safety, async complexity).
+
+Start by giving me a detailed research summary + high-level architecture proposal (modules, key types, how async will work) before writing any implementation code.

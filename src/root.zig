@@ -32,6 +32,19 @@ pub const Settings = @import("settings.zig").Settings;
 pub const Client = @import("client.zig").Client;
 pub const Server = @import("server.zig").Server;
 
+pub const TlsConfig = @import("tls.zig").TlsConfig;
+pub const TlsConnection = @import("tls.zig").TlsConnection;
+pub const TlsVersion = @import("tls.zig").TlsVersion;
+
+pub const Pool = @import("pool.zig").Pool;
+pub const PoolConfig = @import("pool.zig").PoolConfig;
+
+pub const UpgradeRequest = @import("upgrade.zig").UpgradeRequest;
+pub const UpgradeResponse = @import("upgrade.zig").UpgradeResponse;
+pub const prepareUpgradeRequest = @import("upgrade.zig").prepareUpgradeRequest;
+pub const parseUpgradeResponse = @import("upgrade.zig").parseUpgradeResponse;
+pub const upgradeConnection = @import("upgrade.zig").upgradeConnection;
+
 // ============================================================================
 // Error Types
 // ============================================================================
@@ -149,7 +162,11 @@ pub fn isServerInitiatedStream(stream_id: u31) bool {
 test {
     _ = @import("frame.zig");
     _ = @import("hpack.zig");
+    _ = @import("huffman.zig");
     _ = @import("connection.zig");
     _ = @import("stream.zig");
     _ = @import("settings.zig");
+    _ = @import("tls.zig");
+    _ = @import("pool.zig");
+    _ = @import("upgrade.zig");
 }

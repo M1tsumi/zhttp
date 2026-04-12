@@ -3,6 +3,8 @@
 
 const std = @import("std");
 const Error = @import("root.zig").Error;
+const HuffmanEncoder = @import("huffman.zig").Encoder;
+const HuffmanDecoder = @import("huffman.zig").Decoder;
 
 // Static table from RFC 7541 Appendix B
 const static_table = [_]struct { []const u8, []const u8 }{
@@ -429,17 +431,22 @@ fn encodeInteger(buffer: *std.ArrayList(u8), value: u32, prefix_bits: u8, prefix
 }
 
 // Huffman encoding (RFC 7541 Section 5.2)
-pub fn encodeHuffman(buffer: *std.ArrayList(u8), data: []const u8) Error!void {
-    // Simplified Huffman encoding - for now just copy data
-    // Full implementation would use the Huffman code table from RFC 7541 Appendix B
-    try buffer.appendSlice(data);
+pub fn encodeHuffman(buffer: *std.ArrayList(u8), data: []const u8, allocator: std.mem.Allocator) Error!void {
+    var encoder = HuffmanEncoder.init(allocator);
+    defer encoder.deinit();
+    
+    const encoded = try encoder.encode(data);
+    defer allocator.free(encoded);
+    
+    try buffer.appendSlice(encoded);
 }
 
 // Huffman decoding
 pub fn decodeHuffman(data: []const u8, allocator: std.mem.Allocator) Error![]u8 {
-    // Simplified Huffman decoding - for now just copy data
-    // Full implementation would decode using the Huffman code table
-    return allocator.dupe(u8, data);
+    var decoder = HuffmanDecoder.init(allocator);
+    defer decoder.deinit();
+    
+    return decoder.decode(data);
 }
 
 test "decode indexed header" {

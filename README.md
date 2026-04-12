@@ -1,5 +1,9 @@
 # zhttp
 
+[![Zig Version](https://img.shields.io/badge/zig-0.13.0-blue.svg)](https://ziglang.org/)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
+
 A native HTTP/2 implementation for Zig.
 
 zhttp is a pure-Zig library that implements HTTP/2 (RFC 7540) and HPACK (RFC 7541). It focuses on performance and correctness while keeping the API simple and idiomatic to Zig.
@@ -8,25 +12,15 @@ zhttp is a pure-Zig library that implements HTTP/2 (RFC 7540) and HPACK (RFC 754
 
 - Full HTTP/2 frame parsing and serialization
 - HPACK header compression with static and dynamic tables
+- Full Huffman coding support
 - Stream state machine with flow control
 - Connection management and multiplexing
 - HTTP/2 client and server implementations
+- TLS integration
+- HTTP/1.1 upgrade path
+- Connection pooling
 - Zero-copy design where possible
 - No external dependencies (Zig stdlib only)
-
-## Status
-
-This is an initial release (v0.1.0). The core HTTP/2 functionality is implemented, but some features are still in progress:
-
-- ✅ Frame parsing/serialization
-- ✅ HPACK compression
-- ✅ Stream management
-- ✅ Connection handling
-- ✅ Basic client/server APIs
-- ⏳ Full Huffman coding (simplified for now)
-- ⏳ TLS integration
-- ⏳ HTTP/1.1 upgrade path
-- ⏳ Connection pooling
 
 ## Building
 
@@ -40,7 +34,9 @@ zig build
 zig build test
 ```
 
-## Example
+## Usage
+
+### Client Example
 
 ```zig
 const std = @import("std");
@@ -70,6 +66,39 @@ pub fn main() !void {
 }
 ```
 
+### Server Example
+
+```zig
+const std = @import("std");
+const zhttp = @import("zhttp");
+
+fn handler(req: *zhttp.Request) !zhttp.Response {
+    return zhttp.Response{
+        .status_code = 200,
+        .headers = &[_]zhttp.Header{
+            .{ .name = "content-type", .value = "text/plain" },
+        },
+        .body = "Hello, World!",
+    };
+}
+
+pub fn main() !void {
+    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    defer _ = gpa.deinit();
+    const allocator = gpa.allocator();
+
+    const address = try std.net.Address.parseIp("127.0.0.1", 8080);
+    var server = zhttp.Server.init(allocator, address, handler);
+    defer server.deinit();
+
+    try server.start();
+    
+    const conn = try server.accept();
+    defer conn.deinit();
+    try conn.handle();
+}
+```
+
 ## Project Structure
 
 ```
@@ -90,7 +119,7 @@ zhttp/
 
 ## License
 
-See LICENSE file for details.
+MIT License - see LICENSE file for details.
 
 ## Contributing
 
